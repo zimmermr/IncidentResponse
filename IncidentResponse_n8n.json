@@ -1,0 +1,963 @@
+{
+  "name": "Incident Response",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "454a8398-aa43-4166-b1c3-2c6ce7a85e55",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        -256
+      ],
+      "id": "fbf2c578-0694-49f1-80a0-da1c60392ebb",
+      "name": "Webhook - Customer Issue Submitted",
+      "webhookId": "454a8398-aa43-4166-b1c3-2c6ce7a85e55"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao",
+          "mode": "list",
+          "cachedResultName": "IncidentTracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Accounts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "account_id",
+              "lookupValue": "={{ $json.body.account_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        -256
+      ],
+      "id": "2cec9644-00ef-4646-886e-eb593a6a31ea",
+      "name": "Get Client info",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "aYupkgdYl81nvKwN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-5-nano",
+          "mode": "list",
+          "cachedResultName": "GPT-5-NANO"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "You are classifying incidents reported on a SaaS product from clients. Respond only with the classification and a recommended action no longer than 2 sentences long. The response should be in JSON with two key value pairs: severity (your classified severity), and recommended_action (what you recommend to do next) \n\nHere are some guidelines for classification:\nSev1:\n- production down\n- security issue\n- data loss\n- widespread outage\n- critical workflow unavailable\n\nSev2:\n- production degraded\n- intermittent webhook failures\n- queue backlog\n- high business impact\n- important customer workflow delayed\n\nSev3:\n- non-critical issue\n- workaround available\n- limited user impact\n\nSev4:\n- question, enhancement, low-impact issue"
+            },
+            {
+              "content": "=A client is having this issue:  {{ $('Webhook - Customer Issue Submitted').item.json.body.summary }}\n\nFull description is: {{ $('Webhook - Customer Issue Submitted').item.json.body.description }}.\n\nThis client is deployed: {{ $json.deployment_type }}\n\nThis issue is affecting their {{ $json.environment }} environment.\n\nRisk notes for this client include: {{ $json.risk_notes }}\n\nTheir urgency is {{ $('Webhook - Customer Issue Submitted').item.json.body.urgency }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        448,
+        -256
+      ],
+      "id": "b19e7093-5f0d-41a8-88c3-49c0e290ff59",
+      "name": "Classify severity",
+      "credentials": {
+        "openAiApi": {
+          "id": "j9YA1OOzXxs2SWsq",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao",
+          "mode": "list",
+          "cachedResultName": "IncidentTracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 554434161,
+          "mode": "list",
+          "cachedResultName": "Incidents",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit#gid=554434161"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "incident_id": "=INC-{{ $now.toString().substring(0,19) }}",
+            "created_at": "={{ $now }}",
+            "account_id": "={{ $('Get Client info').item.json.account_id }}",
+            "account_name": "={{ $('Get Client info').item.json.account_name }}",
+            "severity": "={{ $json.output[0].content[0].text.parseJson().severity }}",
+            "status": "OPEN",
+            "summary": "={{ $('Webhook - Customer Issue Submitted').item.json.body.summary }}",
+            "customer_impact": "={{ $('Webhook - Customer Issue Submitted').item.json.body.business_impact }}",
+            "technical_signal": "={{ $('Webhook - Customer Issue Submitted').item.json.body.error_signal }}",
+            "recommended_action": "={{ $json.output[0].content[0].text.parseJson().recommended_action }}",
+            "owner": "={{ $('Get Client info').item.json.tam_owner }}",
+            "last_update": "={{ $now }}",
+            "affected_area": "={{ $('Get Client info').item.json.environment }}",
+            "reported_by": "={{ $('Webhook - Customer Issue Submitted').item.json.body.reported_by }}"
+          },
+          "matchingColumns": [
+            "summary"
+          ],
+          "schema": [
+            {
+              "id": "incident_id",
+              "displayName": "incident_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "reported_by",
+              "displayName": "reported_by",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "account_id",
+              "displayName": "account_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "account_name",
+              "displayName": "account_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "severity",
+              "displayName": "severity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "summary",
+              "displayName": "summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "affected_area",
+              "displayName": "affected_area",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_impact",
+              "displayName": "customer_impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "technical_signal",
+              "displayName": "technical_signal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "owner",
+              "displayName": "owner",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "last_update",
+              "displayName": "last_update",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        800,
+        -256
+      ],
+      "id": "a8cf53fc-7b24-4822-8ec3-1d7a2a936f99",
+      "name": "Create or update issue log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "aYupkgdYl81nvKwN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "zimmermanmr@gmail.com",
+        "subject": "=Confimation of issue report -  {{ $json.incident_id }}",
+        "message": "=Hi {{ $json.reported_by }},\n<p>\nThanks for reporting this. We’ve logged incident {{ $json.incident_id }} and classified it as {{ $json.severity }} based on the reported production impact and technical signals.\n</p>\n<p>\nCurrent understanding:\n{{ $json.summary }}\n</p>\n<p>\nObserved technical signals:\n{{ $json.technical_signal }}\n</p>\n<p>\nInitial action plan:\n{{ $json.recommended_action }}\n</p>\n<p>\nWe’ll continue tracking this and provide the next update after the initial investigation.\n</p>\n<p>\nRegards,<br/>\nTechnical Account Team\n</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1024,
+        -256
+      ],
+      "id": "de8fd528-4eda-4cb0-9d2f-2b81a2f72d12",
+      "name": "Initial client response w/recommended action",
+      "webhookId": "227229ff-8180-42c3-8086-572aa3eddde7",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0DAfsuPPRCcPxTyz",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "zimmerman.mr@gmail.com",
+        "subject": "={{ $('Create or update issue log').item.json.account_name }} - {{ $('Create or update issue log').item.json.summary }} - {{ $('Create or update issue log').item.json.severity }}",
+        "message": "=<p>\nIncident: <b>{{ $('Create or update issue log').item.json.incident_id }}</b>\n</p>\n<p>\nAccount: <b>{{ $('Create or update issue log').item.json.account_id }} - {{ $('Create or update issue log').item.json.account_name }}</b>\n</p>\n<p>\nTier: <b>{{ $('Get Client info').item.json.tier }}</b>\n</p>\n<p>\nDeployment: <b>{{ $('Get Client info').item.json.deployment_type }}</b>\n</p>\n<p>\nEnvironment: <b>{{ $('Get Client info').item.json.environment }}</b>\n</p>\n<p>\nAffected Area: <b>{{ $('Webhook - Customer Issue Submitted').item.json.body.affected_area }}</b>\n</p>\n\n<p>\nCustomer Impact: <br/>\n<b>{{ $('Webhook - Customer Issue Submitted').item.json.body.business_impact }}</b>\n</p>\n\n<p>\nTechnical Signal: <br/>\n<b>{{ $('Create or update issue log').item.json.technical_signal }}</b>\n</p>\n\n<p>\nRecommended Action:<br/>\n<b>{{ $('Create or update issue log').item.json.recommended_action }}</b>\n</p>\n\n<p>\nNext Step: <br/>\nAssign owner, review logs/queue/worker health, and confirm customer communication timeline.\n</p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        16,
+        128
+      ],
+      "id": "86d27afd-bff5-4e8d-af17-6668f06cb08c",
+      "name": "Initial message to TAM",
+      "webhookId": "06703a7d-0c88-4605-abfb-4b0412fee7ea",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0DAfsuPPRCcPxTyz",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao",
+          "mode": "list",
+          "cachedResultName": "IncidentTracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1170108597,
+          "mode": "list",
+          "cachedResultName": "CommsLog",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit#gid=1170108597"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "comm_id": "=CID-{{ $now.toSeconds().round() }}",
+            "created_at": "={{ $('Create or update issue log').item.json.created_at }}",
+            "incident_id": "={{ $('Create or update issue log').item.json.incident_id }}",
+            "message_type": "INITIAL_RESPONSE",
+            "message": "={{ $('Create or update issue log').item.json.recommended_action }}",
+            "sent_status": "SENT",
+            "audience": "={{ $('Create or update issue log').item.json.reported_by }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "comm_id",
+              "displayName": "comm_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incident_id",
+              "displayName": "incident_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_type",
+              "displayName": "message_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sent_status",
+              "displayName": "sent_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        240,
+        128
+      ],
+      "id": "10a2518f-7d1b-4e2b-9602-0ab41989aaf0",
+      "name": "Log TAM email in comm log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "aYupkgdYl81nvKwN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao",
+          "mode": "list",
+          "cachedResultName": "IncidentTracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1170108597,
+          "mode": "list",
+          "cachedResultName": "CommsLog",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit#gid=1170108597"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "comm_id": "=CID-{{ $now.toSeconds().round() }}",
+            "created_at": "={{ $('Create or update issue log').item.json.created_at }}",
+            "incident_id": "={{ $('Create or update issue log').item.json.incident_id }}",
+            "message_type": "INITIAL_RESPONSE",
+            "message": "={{ $('Create or update issue log').item.json.recommended_action }}",
+            "sent_status": "SENT",
+            "audience": "={{ $('Create or update issue log').item.json.reported_by }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "comm_id",
+              "displayName": "comm_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incident_id",
+              "displayName": "incident_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "audience",
+              "displayName": "audience",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message_type",
+              "displayName": "message_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sent_status",
+              "displayName": "sent_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1248,
+        -256
+      ],
+      "id": "9372fb76-f4d0-4cdd-a42a-f3333fde56d4",
+      "name": "Log client email in comm log",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "aYupkgdYl81nvKwN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "8d179541-371b-4af8-83ae-e3a6e573777e",
+              "leftValue": "={{ $('Classify severity').item.json.output[0].content[0].text.parseJson().severity }}",
+              "rightValue": "Sev1",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "f3acb130-fe77-4b49-af49-21342ce9b465",
+              "leftValue": "={{ $('Classify severity').item.json.output[0].content[0].text.parseJson().severity }}",
+              "rightValue": "Sev2",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "1636e06d-a649-475b-a5d5-5c56b2bd3128",
+              "leftValue": "={{ $('Webhook - Customer Issue Submitted').item.json.body.description }} {{ $('Webhook - Customer Issue Submitted').item.json.body.summary }} {{ $('Webhook - Customer Issue Submitted').item.json.body.affected_area }}",
+              "rightValue": "=webhook",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "0e4b6953-25c4-4f20-9d1e-09528845bca3",
+              "leftValue": "={{ $('Webhook - Customer Issue Submitted').item.json.body.description }} {{ $('Webhook - Customer Issue Submitted').item.json.body.summary }} {{ $('Webhook - Customer Issue Submitted').item.json.body.affected_area }}",
+              "rightValue": "queue",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "81804173-6bc7-446e-be9f-a9632071e180",
+              "leftValue": "={{ $('Webhook - Customer Issue Submitted').item.json.body.description }} {{ $('Webhook - Customer Issue Submitted').item.json.body.summary }} {{ $('Webhook - Customer Issue Submitted').item.json.body.affected_area }}",
+              "rightValue": "worker",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            },
+            {
+              "id": "39b67cf2-ddd6-452e-8d04-b2f69bbe4abf",
+              "leftValue": "={{ $('Webhook - Customer Issue Submitted').item.json.body.description }} {{ $('Webhook - Customer Issue Submitted').item.json.body.summary }} {{ $('Webhook - Customer Issue Submitted').item.json.body.affected_area }}",
+              "rightValue": "upgrade",
+              "operator": {
+                "type": "string",
+                "operation": "contains"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "looseTypeValidation": "=",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        464,
+        128
+      ],
+      "id": "7c98b302-ef6f-4c21-b980-e64911449c3f",
+      "name": "Check for signs of product improvement"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao",
+          "mode": "list",
+          "cachedResultName": "IncidentTracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 15551110,
+          "mode": "list",
+          "cachedResultName": "Feedback",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/15koVW_GToeDfs_bUXz-VQVvHi6-HljxIiM5WuEMO2ao/edit#gid=15551110"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "feedback_id": "=IMP{{ $('Create or update issue log').item.json.incident_id.substring(3) }}",
+            "created_at": "={{ $('Create or update issue log').item.json.created_at }}",
+            "account_id": "={{ $('Create or update issue log').item.json.account_id }}",
+            "incident_id": "={{ $('Create or update issue log').item.json.incident_id }}",
+            "category": "IMPROVEMENT",
+            "description": "={{ $('Create or update issue log').item.json.summary }}",
+            "business_impact": "={{ $('Create or update issue log').item.json.severity }}",
+            "suggested_priority": "2",
+            "status": "OPEN"
+          },
+          "matchingColumns": [
+            "feedback_id"
+          ],
+          "schema": [
+            {
+              "id": "feedback_id",
+              "displayName": "feedback_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "account_id",
+              "displayName": "account_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "incident_id",
+              "displayName": "incident_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "business_impact",
+              "displayName": "business_impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "suggested_priority",
+              "displayName": "suggested_priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        752,
+        0
+      ],
+      "id": "1835e47a-ecfd-49ac-bd55-c8706ae5e7ff",
+      "name": "Create feedback log entry",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "aYupkgdYl81nvKwN",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "zi.mmermanmr@gmail.com",
+        "subject": "={{ $json.feedback_id }} - {{ $json.category }}",
+        "message": "=<p>Hello product team,</p>\n<p>\nAn issue was submitted that may be a candidate for a product enhancement.\n</p>\n<p>\nClient: <b>{{ $('Get Client info').item.json.account_name }}<b>\n</p>\n<p>\nTechnical signal: <b>{{ $('Create or update issue log').item.json.technical_signal }}</b>\n</p>\n<p>\nThank you\n</p>\n\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        960,
+        0
+      ],
+      "id": "d8d96d67-2ac3-4f38-9615-18b5e3552f3f",
+      "name": "Email product team",
+      "webhookId": "dc496ef9-09a2-4a30-b8b3-43361b29e1de",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "0DAfsuPPRCcPxTyz",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "Workflow completed",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1184,
+        160
+      ],
+      "id": "943f1bab-5c89-4985-a54a-b9e5fbfa94dc",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook - Customer Issue Submitted": {
+      "main": [
+        [
+          {
+            "node": "Get Client info",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Client info": {
+      "main": [
+        [
+          {
+            "node": "Classify severity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify severity": {
+      "main": [
+        [
+          {
+            "node": "Create or update issue log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create or update issue log": {
+      "main": [
+        [
+          {
+            "node": "Initial client response w/recommended action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initial client response w/recommended action": {
+      "main": [
+        [
+          {
+            "node": "Log client email in comm log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initial message to TAM": {
+      "main": [
+        [
+          {
+            "node": "Log TAM email in comm log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log client email in comm log": {
+      "main": [
+        [
+          {
+            "node": "Initial message to TAM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log TAM email in comm log": {
+      "main": [
+        [
+          {
+            "node": "Check for signs of product improvement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for signs of product improvement": {
+      "main": [
+        [
+          {
+            "node": "Create feedback log entry",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create feedback log entry": {
+      "main": [
+        [
+          {
+            "node": "Email product team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email product team": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ae4e2d5b-d8fe-4c61-8fa2-0ac8eeb69db4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "7e1c25ed90a7d2b64e45cb54138c59bc0e32d5998420eed863c9fe79ef02c6f8"
+  },
+  "id": "TH2v7lKJso4DxqJD",
+  "tags": []
+}
